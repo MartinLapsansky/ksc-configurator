@@ -8,7 +8,7 @@ const validForm = {
   phoneCountryCode: "+353",
   phoneNumber: "0871234567",
   organisation: "Club",
-  quantity: "12",
+  quantity: 12,
   message: "Hello",
 };
 
@@ -61,6 +61,24 @@ describe("orderRequestSchema", () => {
     const result = orderRequestSchema.safeParse({
       form: validForm,
       items: [{ quantity: 0, productConfig: validProductConfig }],
+    });
+
+    expect(result.success).toBe(false);
+  });
+
+  it("rejects a form quantity sent as a string", () => {
+    const result = orderRequestSchema.safeParse({
+      form: { ...validForm, quantity: "12" },
+      items: [{ quantity: 2, productConfig: validProductConfig }],
+    });
+
+    expect(result.success).toBe(false);
+  });
+
+  it("rejects a non-integer form quantity", () => {
+    const result = orderRequestSchema.safeParse({
+      form: { ...validForm, quantity: 12.5 },
+      items: [{ quantity: 2, productConfig: validProductConfig }],
     });
 
     expect(result.success).toBe(false);

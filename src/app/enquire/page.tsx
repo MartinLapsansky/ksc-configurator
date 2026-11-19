@@ -10,6 +10,28 @@ import Button from "@/components/shared/Button";
 
 const ENQUIRY_SUBMITTED_KEY = "enquirySubmitted";
 
+/**
+ * UI-only form state: number inputs expose their value as a string, and an
+ * empty field is represented by "". The value is converted to an integer only
+ * when the payload is built for the API (see `handleSubmit`).
+ */
+type EnquiryFormState = Omit<EnquiryFormInput, "quantity"> & {
+  quantity: string;
+};
+
+const EMPTY_ENQUIRY_FORM: EnquiryFormState = {
+  firstName: "",
+  lastName: "",
+  county: "",
+  country: "",
+  email: "",
+  phoneCountryCode: "+353",
+  phoneNumber: "",
+  organisation: "",
+  quantity: "",
+  message: "",
+};
+
 export default function EnquirePage() {
   const router = useRouter();
   const { items, clearCart } = useCart();
@@ -20,18 +42,7 @@ export default function EnquirePage() {
     }
   }, [router]);
 
-  const [form, setForm] = useState<EnquiryFormInput>({
-    firstName: "",
-    lastName: "",
-    county: "",
-    country: "",
-    email: "",
-    phoneCountryCode: "+353",
-    phoneNumber: "",
-    organisation: "",
-    quantity: "",
-    message: "",
-  });
+  const [form, setForm] = useState<EnquiryFormState>(EMPTY_ENQUIRY_FORM);
 
   const handleChange = (
     e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>,
@@ -43,6 +54,13 @@ export default function EnquirePage() {
   const handleSubmit = async (e: React.SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
 
+    const quantity = Number(form.quantity);
+
+    if (!Number.isInteger(quantity) || quantity < 12) {
+      alert("Please enter a valid quantity (minimum 12).");
+      return;
+    }
+
     try {
       const response = await fetch("/api/order", {
         method: "POST",
@@ -50,9 +68,9 @@ export default function EnquirePage() {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          form,
+          form: { ...form, quantity },
           items: items.map((item) => ({
-            quantity: form.quantity,
+            quantity,
             productConfig: item.config,
           })),
         }),
@@ -246,6 +264,7 @@ export default function EnquirePage() {
                   type="number"
                   placeholder="Minimum 12 quantity or €250 worth of order value"
                   min={12}
+                  step={1}
                   required
                   value={form.quantity}
                   onChange={handleChange}
