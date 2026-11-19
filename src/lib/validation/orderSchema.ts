@@ -80,7 +80,7 @@ const enquiryFormSchema = z.object({
   phoneCountryCode: z.string().trim().min(1),
   phoneNumber: z.string().trim().min(1),
   organisation: z.string().optional().default(""),
-  quantity: z.string().trim().min(1),
+  quantity: z.number().int().positive(),
   message: z.string().optional().default(""),
 });
 
