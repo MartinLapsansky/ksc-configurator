@@ -10,7 +10,6 @@ import {
 
 /**
  * Email notifications sent after an order/enquiry is created.
- *
  * The sender address and logo URL are configured through environment
  * variables. The sales recipients are resolved by the caller (county-based
  * routing with an env-configured fallback list). When required configuration is
