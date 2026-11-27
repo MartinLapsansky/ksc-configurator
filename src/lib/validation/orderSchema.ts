@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { productDefinitionSchema } from "@/features/configurator/schemas/productDefinitionSchema";
+import { COUNTIES } from "@/features/orders/constants";
 
 /**
  * Runtime validation for order/enquiry input received from the client.
@@ -74,7 +75,7 @@ const productConfigSchema = z
 const enquiryFormSchema = z.object({
   firstName: z.string().trim().min(1),
   lastName: z.string().trim().min(1),
-  county: z.string().trim().min(1),
+  county: z.enum(COUNTIES),
   country: z.string().optional().default(""),
   email: z.string().trim().toLowerCase().email(),
   phoneCountryCode: z.string().trim().min(1),

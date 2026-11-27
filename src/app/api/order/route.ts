@@ -5,6 +5,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth/auth";
 import { orderRequestSchema } from "@/lib/validation/orderSchema";
 import { sendOrderNotifications } from "@/lib/email/email";
+import { resolveSalesNotificationRecipients } from "@/features/orders/services/orderNotificationRecipients";
 
 export async function POST(req: NextRequest) {
   try {
@@ -62,20 +63,36 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    await sendOrderNotifications({
-      id: createdOrder.id,
-      orderNumber: createdOrder.orderNumber,
-      firstName: createdOrder.firstName,
-      lastName: createdOrder.lastName,
-      email: createdOrder.email,
-      phoneCountryCode: createdOrder.phoneCountryCode,
-      phoneNumber: createdOrder.phoneNumber,
-      county: createdOrder.county,
-      country: createdOrder.country,
-      organisation: createdOrder.organisation,
-      quantity: createdOrder.quantity,
-      message: createdOrder.message,
-    });
+    try {
+      const { recipients, usedFallback } =
+        await resolveSalesNotificationRecipients(createdOrder.county);
+
+      if (usedFallback) {
+        console.warn(
+          `No manager is assigned to county "${createdOrder.county}"; using the fallback sales recipients.`,
+        );
+      }
+
+      await sendOrderNotifications(
+        {
+          id: createdOrder.id,
+          orderNumber: createdOrder.orderNumber,
+          firstName: createdOrder.firstName,
+          lastName: createdOrder.lastName,
+          email: createdOrder.email,
+          phoneCountryCode: createdOrder.phoneCountryCode,
+          phoneNumber: createdOrder.phoneNumber,
+          county: createdOrder.county,
+          country: createdOrder.country,
+          organisation: createdOrder.organisation,
+          quantity: createdOrder.quantity,
+          message: createdOrder.message,
+        },
+        recipients,
+      );
+    } catch (error) {
+      console.error("Order notification dispatch failed:", error);
+    }
 
     return NextResponse.json(
       {

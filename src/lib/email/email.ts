@@ -2,15 +2,25 @@ import { Resend } from "resend";
 import type { OrderNotificationRecipient } from "@/types/preview";
 import { formatOrderNumber } from "@/lib/cart/orderNumber";
 import { formatPhone } from "@/lib/phone/formatPhone";
+import {
+  getEmailConfig,
+  logMissingEmailConfig,
+  normaliseEmailList,
+} from "@/lib/email/emailConfig";
 
 /**
  * Email notifications sent after an order/enquiry is created.
+ *
+ * The sender address and logo URL are configured through environment
+ * variables. The sales recipients are resolved by the caller (county-based
+ * routing with an env-configured fallback list). When required configuration is
+ * missing the emails are skipped and the problem is logged instead of falling
+ * back to hardcoded addresses.
  */
-const FROM_EMAIL = "no-reply@customizeit.kcsports.ie";
-const SALES_EMAIL = "kcscustomizeit@gmail.com";
-const LOGO_URL = "https://customizeit.kcsports.ie/products/logos/kcs_logo_header.png";
-
-function renderCustomerEmailHtml(order: OrderNotificationRecipient): string {
+function renderCustomerEmailHtml(
+  order: OrderNotificationRecipient,
+  logoUrl: string,
+): string {
   const customerName = order.firstName;
   const orderNumber = formatOrderNumber(order.orderNumber);
 
@@ -28,7 +38,7 @@ function renderCustomerEmailHtml(order: OrderNotificationRecipient): string {
                 <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="max-width: 520px; background-color: #ffffff; border-radius: 6px; overflow: hidden; border: 1px solid #e4e4e7;">
                     <tr>
                         <td align="center" style="padding: 32px 40px 24px 40px; border-bottom: 1px solid #f0f0f2;">
-                            <img src="${LOGO_URL}" alt="KCS SINCE 1996" width="130" style="display: block; width: 130px; max-width: 100%; height: auto; border: 0;" />
+                            <img src="${logoUrl}" alt="KCS SINCE 1996" width="130" style="display: block; width: 130px; max-width: 100%; height: auto; border: 0;" />
                         </td>
                     </tr>
                     <tr>
@@ -87,6 +97,17 @@ export async function sendInvitationEmail({
 
   const resend = new Resend(apiKey);
 
+  const { from, logoUrl } = getEmailConfig();
+  const missingConfig = [
+    from === null ? "EMAIL_FROM" : null,
+    logoUrl === null ? "EMAIL_LOGO_URL" : null,
+  ].filter((key): key is string => key !== null);
+
+  if (!from || !logoUrl) {
+    logMissingEmailConfig(missingConfig);
+    return false;
+  }
+
   const html = `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -101,7 +122,7 @@ export async function sendInvitationEmail({
                 <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="max-width: 520px; background-color: #ffffff; border-radius: 6px; overflow: hidden; border: 1px solid #e4e4e7;">
                     <tr>
                         <td align="center" style="padding: 32px 40px 24px 40px; border-bottom: 1px solid #f0f0f2;">
-                            <img src="${LOGO_URL}" alt="KCS SINCE 1996" width="130" style="display: block; width: 130px; max-width: 100%; height: auto; border: 0;" />
+                            <img src="${logoUrl}" alt="KCS SINCE 1996" width="130" style="display: block; width: 130px; max-width: 100%; height: auto; border: 0;" />
                         </td>
                     </tr>
                     <tr>
@@ -153,7 +174,7 @@ export async function sendInvitationEmail({
 
   try {
     const result = await resend.emails.send({
-      from: FROM_EMAIL,
+      from,
       to: [email],
       subject: "Create your Customizeit account",
       html,
@@ -174,6 +195,7 @@ export async function sendInvitationEmail({
 
 export async function sendOrderNotifications(
   order: OrderNotificationRecipient,
+  salesRecipients: readonly string[],
 ): Promise<boolean> {
   const apiKey = process.env.RESEND_API_KEY;
 
@@ -184,48 +206,72 @@ export async function sendOrderNotifications(
 
   const resend = new Resend(apiKey);
 
+  const { from, logoUrl } = getEmailConfig();
+  const recipients = normaliseEmailList(salesRecipients);
+  const missingConfig = [
+    from === null ? "EMAIL_FROM" : null,
+    logoUrl === null ? "EMAIL_LOGO_URL" : null,
+  ].filter((key): key is string => key !== null);
+
+  if (!from || !logoUrl) {
+    logMissingEmailConfig(missingConfig);
+    return false;
+  }
+
   const customerName = order.firstName;
   const orderNumber = formatOrderNumber(order.orderNumber);
+
+  if (recipients.length === 0) {
+    console.error(
+      `No sales recipient resolved for order ${orderNumber}; sending the customer confirmation only.`,
+    );
+  }
 
   try {
     const [customerResult, salesResult] = await Promise.all([
       resend.emails.send({
-        from: FROM_EMAIL,
+        from,
         to: [order.email],
         subject: "Quote Request Received",
-        html: renderCustomerEmailHtml(order),
+        html: renderCustomerEmailHtml(order, logoUrl),
         text: `Dear ${customerName}, we received your quote request with reference number: ${orderNumber}. Our sales team is currently reviewing your request and will be in contact shortly.`,
       }),
-      resend.emails.send({
-        from: FROM_EMAIL,
-        to: [SALES_EMAIL],
-        subject: `New order created: ${orderNumber}`,
-        text: [
-          `New order created.`,
-          ``,
-          `Order number: ${orderNumber}`,
-          `Name: ${order.firstName} ${order.lastName}`,
-          `Email: ${order.email}`,
-          `Organisation: ${order.organisation || "-"}`,
-          `Phone: ${formatPhone({ dialCode: order.phoneCountryCode, national: order.phoneNumber })}`,
-          `County: ${order.county}`,
-          `Country: ${order.country || "-"}`,
-          `Quantity: ${order.quantity}`,
-          ``,
-          `Message: ${order.message || "-"}`,
-        ].join("\n"),
-      }),
+      recipients.length > 0
+        ? resend.emails.send({
+            from,
+            to: recipients,
+            subject: `New order created: ${orderNumber}`,
+            text: [
+              `New order created.`,
+              ``,
+              `Order number: ${orderNumber}`,
+              `Name: ${order.firstName} ${order.lastName}`,
+              `Email: ${order.email}`,
+              `Organisation: ${order.organisation || "-"}`,
+              `Phone: ${formatPhone({ dialCode: order.phoneCountryCode, national: order.phoneNumber })}`,
+              `County: ${order.county}`,
+              `Country: ${order.country || "-"}`,
+              `Quantity: ${order.quantity}`,
+              ``,
+              `Message: ${order.message || "-"}`,
+            ].join("\n"),
+          })
+        : Promise.resolve(null),
     ]);
 
     if (customerResult.error) {
       console.error("Failed to send customer email:", customerResult.error);
     }
 
-    if (salesResult.error) {
+    if (salesResult?.error) {
       console.error("Failed to send sales email:", salesResult.error);
     }
 
-    return !customerResult.error && !salesResult.error;
+    if (recipients.length === 0) {
+      return false;
+    }
+
+    return !customerResult.error && !salesResult?.error;
   } catch (error) {
     console.error("Error sending order notifications:", error);
     return false;

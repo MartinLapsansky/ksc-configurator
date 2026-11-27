@@ -15,8 +15,10 @@ const ENQUIRY_SUBMITTED_KEY = "enquirySubmitted";
  * empty field is represented by "". The value is converted to an integer only
  * when the payload is built for the API (see `handleSubmit`).
  */
-type EnquiryFormState = Omit<EnquiryFormInput, "quantity"> & {
+type EnquiryFormState = Omit<EnquiryFormInput, "quantity" | "county"> & {
   quantity: string;
+  /** Empty until the user picks a county from the dropdown. */
+  county: EnquiryFormInput["county"] | "";
 };
 
 const EMPTY_ENQUIRY_FORM: EnquiryFormState = {

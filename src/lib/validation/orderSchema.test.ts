@@ -98,6 +98,15 @@ describe("orderRequestSchema", () => {
     expect(result.success).toBe(false);
   });
 
+  it("rejects a county outside the supported list", () => {
+    const result = orderRequestSchema.safeParse({
+      form: { ...validForm, county: "Co. Dublin" },
+      items: [{ quantity: 2, productConfig: validProductConfig }],
+    });
+
+    expect(result.success).toBe(false);
+  });
+
   it("trims and lowercases the email address", () => {
     const result = orderRequestSchema.parse({
       form: { ...validForm, email: "  JOHN@EXAMPLE.COM  " },
